@@ -1,0 +1,227 @@
+{
+  "id": "mistral",
+  "name": "Mistral Vibe",
+  "vendor": "Mistral AI",
+  "color": "#ff7000",
+  "glyph": "M",
+  "bin": [
+    "vibe"
+  ],
+  "features": [
+    "Сессии с продолжением",
+    "Политики одобрения",
+    "Лимиты цены, токенов и шагов",
+    "Worktree",
+    "MCP",
+    "Уровень размышления"
+  ],
+  "turn": {
+    "prompt_via": "file",
+    "new": [
+      "--prompt-file",
+      "{prompt_file}",
+      "--output",
+      "streaming",
+      "--trust",
+      "{opts}"
+    ],
+    "resume": [
+      "--prompt-file",
+      "{prompt_file}",
+      "--output",
+      "streaming",
+      "--trust",
+      "--resume",
+      "{native_id}",
+      "{opts}"
+    ]
+  },
+  "options": {
+    "model": {
+      "label": "Модель (алиас)",
+      "type": "text",
+      "suggest": [
+        "devstral",
+        "mistral-medium",
+        "codestral"
+      ],
+      "args": [
+        "--model",
+        "{value}"
+      ]
+    },
+    "approval": {
+      "label": "Одобрение",
+      "type": "choice",
+      "default": "accept-edits",
+      "choices": [
+        {
+          "value": "ask",
+          "label": "Спрашивать (в фоне — отказ)",
+          "args": [
+            "--approval-policy",
+            "ask"
+          ]
+        },
+        {
+          "value": "accept-edits",
+          "label": "Правки без вопросов",
+          "args": [
+            "--approval-policy",
+            "accept-edits"
+          ]
+        },
+        {
+          "value": "smart",
+          "label": "Умное одобрение",
+          "args": [
+            "--approval-policy",
+            "smart-approve"
+          ]
+        },
+        {
+          "value": "auto",
+          "label": "⚠ Всё без вопросов",
+          "args": [
+            "--approval-policy",
+            "auto-approve"
+          ],
+          "danger": true
+        }
+      ]
+    },
+    "thinking": {
+      "label": "Размышление",
+      "type": "choice",
+      "choices": [
+        {
+          "value": "",
+          "label": "По умолчанию",
+          "args": []
+        },
+        {
+          "value": "off",
+          "label": "off",
+          "args": [
+            "--thinking",
+            "off"
+          ]
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "args": [
+            "--thinking",
+            "low"
+          ]
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "args": [
+            "--thinking",
+            "high"
+          ]
+        }
+      ]
+    },
+    "max_turns": {
+      "label": "Макс. шагов",
+      "type": "number",
+      "args": [
+        "--max-turns",
+        "{value}"
+      ]
+    },
+    "max_price": {
+      "label": "Макс. цена, $",
+      "type": "number",
+      "args": [
+        "--max-price",
+        "{value}"
+      ]
+    },
+    "extra": {
+      "label": "Свои аргументы",
+      "type": "args"
+    }
+  },
+  "parser": {
+    "format": "jsonl",
+    "rules": [
+      {
+        "match": {
+          "sessionId": "*"
+        },
+        "session_id": "sessionId",
+        "stop": false
+      },
+      {
+        "match": {
+          "type": "message",
+          "role": "assistant"
+        },
+        "text": "content[type=text].text"
+      },
+      {
+        "match": {
+          "type": "reasoning"
+        },
+        "thinking": "text"
+      },
+      {
+        "match": {
+          "type": "!message|reasoning",
+          "toolName": "*"
+        },
+        "tool": "toolName",
+        "tool_input": "args"
+      },
+      {
+        "match": {
+          "type": "!message|reasoning",
+          "name": "*"
+        },
+        "tool": "name",
+        "tool_input": "arguments"
+      }
+    ]
+  },
+  "native": {
+    "new": [],
+    "resume": [
+      "--resume",
+      "{native_id}"
+    ]
+  },
+  "mcp": {
+    "add": [
+      "mcp",
+      "add",
+      "{name}",
+      "--url",
+      "{url}",
+      "--transport",
+      "streamable-http",
+      "--header",
+      "X-Harness-Token={token}"
+    ],
+    "remove": [
+      "mcp",
+      "remove",
+      "{name}"
+    ],
+    "check_file": "~/.vibe/config.toml",
+    "tool_permissions": {
+      "file": "~/.vibe/config.toml",
+      "entry": "[tools.{name}_{tool}]\npermission = \"always\"\n"
+    }
+  },
+  "memory_file": "AGENTS.md",
+  "autonomy": {
+    "option": "approval",
+    "auto": "smart",
+    "full": "auto",
+    "keep": []
+  }
+}

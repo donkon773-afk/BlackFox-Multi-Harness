@@ -1,0 +1,34 @@
+{
+  "id": "claude-platform",
+  "name": "Claude Platform",
+  "vendor": "Anthropic · облачный агент",
+  "kind": "managed_agent",
+  "color": "#c96442",
+  "glyph": "P",
+  "note": "Агент из Claude Console. Работает в облаке, к проектам на ПК и другим ИИ обращается через хаб.",
+  "features": [
+    "Облачный агент (Managed Agents)",
+    "Проекты на ПК через хаб",
+    "Комнаты, задачи, память, артефакты",
+    "agent_ask: вопросы другим ИИ",
+    "Сессии с продолжением"
+  ],
+  "options": {
+    "pc_access": {
+      "label": "Доступ к ПК",
+      "type": "choice",
+      "default": "edit",
+      "choices": [
+        {"value": "read", "label": "Только чтение проектов"},
+        {"value": "edit", "label": "Чтение и правка файлов"},
+        {"value": "full", "label": "⚠ Файлы и команды PowerShell", "danger": true}
+      ]
+    }
+  },
+  "autonomy": {
+    "option": "pc_access",
+    "auto": "edit",
+    "full": "full",
+    "keep": ["read"]
+  }
+}

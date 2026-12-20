@@ -1,0 +1,40 @@
+{
+  "id": "gemini",
+  "name": "Gemini CLI",
+  "vendor": "Google",
+  "color": "#a87ffb",
+  "glyph": "G",
+  "enabled": false,
+  "bin": ["gemini"],
+  "note": "Пример дополнительного клиента. Выключен: CLI настроен на Vertex AI без GOOGLE_CLOUD_PROJECT. Включается в манифесте.",
+  "features": ["Сессии", "Режимы одобрения", "MCP"],
+  "turn": {
+    "prompt_via": "stdin",
+    "new":    ["-p", "", "-o", "stream-json", "--skip-trust", "{opts}"],
+    "resume": ["-p", "", "-o", "stream-json", "--skip-trust", "--resume", "{native_id}", "{opts}"]
+  },
+  "options": {
+    "model": {"label": "Модель", "type": "text", "args": ["-m", "{value}"]},
+    "approval": {"label": "Одобрение", "type": "choice", "default": "auto_edit", "choices": [
+      {"value": "plan", "label": "Только план", "args": ["--approval-mode", "plan"]},
+      {"value": "auto_edit", "label": "Правки без вопросов", "args": ["--approval-mode", "auto_edit"]},
+      {"value": "yolo", "label": "⚠ Всё без вопросов", "args": ["--approval-mode", "yolo"], "danger": true}
+    ]},
+    "extra": {"label": "Свои аргументы", "type": "args"}
+  },
+  "parser": {"format": "jsonl", "rules": [
+    {"match": {"type": "init"}, "session_id": "session_id"},
+    {"match": {"type": "message", "role": "assistant"}, "text": "content", "delta": true},
+    {"match": {"type": "tool_use"}, "tool": "tool_name", "tool_input": "parameters"},
+    {"match": {"type": "error"}, "error": "message"},
+    {"match": {"type": "result"}, "usage": "stats"}
+  ]},
+  "native": {"new": [], "resume": ["--resume", "{native_id}"]},
+  "mcp": {
+    "add": ["mcp", "add", "-s", "user", "-t", "http", "{name}", "{url}"],
+    "remove": ["mcp", "remove", "-s", "user", "{name}"],
+    "check": ["mcp", "list"],
+    "check_contains": true
+  },
+  "memory_file": "GEMINI.md"
+}

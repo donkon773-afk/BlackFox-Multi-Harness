@@ -1,0 +1,225 @@
+{
+  "id": "antigravity",
+  "name": "Antigravity",
+  "vendor": "Google",
+  "color": "#4c8bf5",
+  "glyph": "A",
+  "bin": [
+    "agy"
+  ],
+  "features": [
+    "Беседы с продолжением",
+    "Браузер-агент",
+    "Субагенты",
+    "MCP",
+    "Режимы accept-edits/auto/plan",
+    "Усилие рассуждения"
+  ],
+  "turn": {
+    "prompt_via": "arg",
+    "new": [
+      "-p",
+      "{prompt}",
+      "--output-format",
+      "stream-json",
+      "--settings",
+      "{\"permissions\":{\"allow\":[\"mcp(blackfox-harness/*)\"]}}",
+      "{opts}"
+    ],
+    "resume": [
+      "-p",
+      "{prompt}",
+      "--output-format",
+      "stream-json",
+      "--conversation",
+      "{native_id}",
+      "--settings",
+      "{\"permissions\":{\"allow\":[\"mcp(blackfox-harness/*)\"]}}",
+      "{opts}"
+    ]
+  },
+  "options": {
+    "model": {
+      "label": "Модель",
+      "type": "text",
+      "suggest": [],
+      "args": [
+        "--model",
+        "{value}"
+      ]
+    },
+    "mode": {
+      "label": "Режим",
+      "type": "choice",
+      "default": "accept-edits",
+      "choices": [
+        {
+          "value": "plan",
+          "label": "Только план",
+          "args": [
+            "--mode",
+            "plan"
+          ]
+        },
+        {
+          "value": "accept-edits",
+          "label": "Правки без вопросов",
+          "args": [
+            "--mode",
+            "accept-edits"
+          ]
+        },
+        {
+          "value": "auto",
+          "label": "Авто",
+          "args": [
+            "--mode",
+            "auto"
+          ]
+        },
+        {
+          "value": "skip",
+          "label": "⚠ Всё без вопросов",
+          "args": [
+            "--dangerously-skip-permissions"
+          ],
+          "danger": true
+        }
+      ]
+    },
+    "effort": {
+      "label": "Усилие",
+      "type": "choice",
+      "choices": [
+        {
+          "value": "",
+          "label": "По умолчанию",
+          "args": []
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "args": [
+            "--effort",
+            "low"
+          ]
+        },
+        {
+          "value": "medium",
+          "label": "medium",
+          "args": [
+            "--effort",
+            "medium"
+          ]
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "args": [
+            "--effort",
+            "high"
+          ]
+        },
+        {
+          "value": "max",
+          "label": "max",
+          "args": [
+            "--effort",
+            "max"
+          ]
+        }
+      ]
+    },
+    "add_dir": {
+      "label": "Доп. папка",
+      "type": "text",
+      "args": [
+        "--add-dir",
+        "{value}"
+      ]
+    },
+    "extra": {
+      "label": "Свои аргументы",
+      "type": "args"
+    }
+  },
+  "parser": {
+    "format": "jsonl",
+    "rules": [
+      {
+        "match": {
+          "event": "init"
+        },
+        "session_id": "conversation_id"
+      },
+      {
+        "match": {
+          "event": "step_update",
+          "step_update.step_type": "agent_response"
+        },
+        "text": "step_update.text_delta",
+        "delta": true
+      },
+      {
+        "match": {
+          "event": "step_update",
+          "step_update.state": "DONE",
+          "step_update.step_type": "!user_input|system_message|agent_response|planner_response|checkpoint"
+        },
+        "tool": "step_update.step_type",
+        "tool_input": "step_update.summary"
+      },
+      {
+        "match": {
+          "event": "result",
+          "result.status": "SUCCESS"
+        },
+        "session_id": "result.conversation_id",
+        "final": "result.response",
+        "usage": "result.usage"
+      },
+      {
+        "match": {
+          "event": "result"
+        },
+        "error": "result.status"
+      }
+    ]
+  },
+  "native": {
+    "new": [],
+    "resume": [
+      "--conversation",
+      "{native_id}"
+    ]
+  },
+  "mcp": {
+    "add": [
+      "mcp",
+      "add",
+      "-t",
+      "http",
+      "{name}",
+      "{url}"
+    ],
+    "remove": [
+      "mcp",
+      "remove",
+      "{name}"
+    ],
+    "check": [
+      "mcp",
+      "list"
+    ],
+    "check_contains": true
+  },
+  "memory_file": "AGENTS.md",
+  "autonomy": {
+    "option": "mode",
+    "auto": "auto",
+    "full": "skip",
+    "keep": [
+      "plan"
+    ]
+  }
+}

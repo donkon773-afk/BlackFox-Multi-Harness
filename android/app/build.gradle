@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+// Интерфейс общий с хабом: берём ../web и кладём в assets/web при каждой сборке.
+def webOut = layout.buildDirectory.dir('generated/webassets')
+tasks.register('copyWeb', Copy) {
+    from "$rootDir/../web"
+    into webOut.map { it.dir('web') }
+}
+
+android {
+    namespace 'ai.blackfox.harness'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'ai.blackfox.harness'
+        minSdk 26
+        targetSdk 36
+        versionCode 7
+        versionName '0.7.0'
+    }
+    sourceSets { main { assets.srcDirs += [webOut.get().asFile] } }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.debug }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
+preBuild.dependsOn copyWeb

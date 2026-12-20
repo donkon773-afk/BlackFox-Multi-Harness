@@ -1,0 +1,212 @@
+{
+  "id": "claude",
+  "name": "Claude Code",
+  "vendor": "Anthropic",
+  "color": "#d97757",
+  "glyph": "C",
+  "bin": [
+    "claude"
+  ],
+  "features": [
+    "Сессии с продолжением",
+    "Инструменты файлов и терминала",
+    "Субагенты",
+    "MCP",
+    "Режимы разрешений",
+    "Выбор модели"
+  ],
+  "turn": {
+    "prompt_via": "stdin",
+    "new": [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--allowedTools",
+      "mcp__blackfox-harness",
+      "{opts}"
+    ],
+    "resume": [
+      "-p",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--resume",
+      "{native_id}",
+      "--allowedTools",
+      "mcp__blackfox-harness",
+      "{opts}"
+    ]
+  },
+  "options": {
+    "model": {
+      "label": "Модель",
+      "type": "text",
+      "suggest": [
+        "opus",
+        "sonnet",
+        "haiku",
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5"
+      ],
+      "args": [
+        "--model",
+        "{value}"
+      ]
+    },
+    "permission": {
+      "label": "Разрешения",
+      "type": "choice",
+      "default": "acceptEdits",
+      "choices": [
+        {
+          "value": "default",
+          "label": "Спрашивать (в фоне — отказ)",
+          "args": []
+        },
+        {
+          "value": "plan",
+          "label": "Только план, без правок",
+          "args": [
+            "--permission-mode",
+            "plan"
+          ]
+        },
+        {
+          "value": "acceptEdits",
+          "label": "Правки файлов без вопросов",
+          "args": [
+            "--permission-mode",
+            "acceptEdits"
+          ]
+        },
+        {
+          "value": "auto",
+          "label": "Авто (с проверкой действий)",
+          "args": [
+            "--permission-mode",
+            "auto"
+          ]
+        },
+        {
+          "value": "bypass",
+          "label": "⚠ Всё без вопросов",
+          "args": [
+            "--permission-mode",
+            "bypassPermissions"
+          ],
+          "danger": true
+        }
+      ]
+    },
+    "max_turns": {
+      "label": "Макс. шагов",
+      "type": "number",
+      "args": [
+        "--max-turns",
+        "{value}"
+      ]
+    },
+    "system": {
+      "label": "Добавить к системному промпту",
+      "type": "text",
+      "args": [
+        "--append-system-prompt",
+        "{value}"
+      ]
+    },
+    "add_dir": {
+      "label": "Доп. папка",
+      "type": "text",
+      "args": [
+        "--add-dir",
+        "{value}"
+      ]
+    },
+    "extra": {
+      "label": "Свои аргументы",
+      "type": "args"
+    }
+  },
+  "parser": {
+    "format": "jsonl",
+    "rules": [
+      {
+        "match": {
+          "type": "system",
+          "subtype": "init"
+        },
+        "session_id": "session_id"
+      },
+      {
+        "match": {
+          "type": "assistant"
+        },
+        "text": "message.content[type=text].text",
+        "thinking": "message.content[type=thinking].thinking",
+        "tool": "message.content[type=tool_use].name",
+        "tool_input": "message.content[type=tool_use].input"
+      },
+      {
+        "match": {
+          "type": "result",
+          "is_error": "true"
+        },
+        "session_id": "session_id",
+        "error": "result",
+        "usage": "usage",
+        "denied": "permission_denials[*].tool_name"
+      },
+      {
+        "match": {
+          "type": "result"
+        },
+        "session_id": "session_id",
+        "final": "result",
+        "usage": "usage",
+        "denied": "permission_denials[*].tool_name"
+      }
+    ]
+  },
+  "native": {
+    "new": [],
+    "resume": [
+      "--resume",
+      "{native_id}"
+    ]
+  },
+  "mcp": {
+    "add": [
+      "mcp",
+      "add",
+      "--transport",
+      "http",
+      "-s",
+      "user",
+      "{name}",
+      "{url}"
+    ],
+    "remove": [
+      "mcp",
+      "remove",
+      "-s",
+      "user",
+      "{name}"
+    ],
+    "check": [
+      "mcp",
+      "get",
+      "{name}"
+    ]
+  },
+  "memory_file": "CLAUDE.md",
+  "autonomy": {
+    "option": "permission",
+    "auto": "auto",
+    "full": "bypass",
+    "keep": [
+      "plan"
+    ]
+  }
+}

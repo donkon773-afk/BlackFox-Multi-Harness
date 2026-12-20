@@ -1,0 +1,241 @@
+{
+  "id": "codex",
+  "name": "Codex",
+  "vendor": "OpenAI",
+  "color": "#10a37f",
+  "glyph": "X",
+  "bin": [
+    "codex"
+  ],
+  "note": "Модель по умолчанию — gpt-6.2-astra: модель gpt-6.3-astra из ~/.codex/config.toml вход через ChatGPT не принимает.",
+  "features": [
+    "Сессии с продолжением (exec resume)",
+    "Песочница",
+    "Правки и команды",
+    "MCP",
+    "Выбор модели и усилия"
+  ],
+  "turn": {
+    "prompt_via": "stdin",
+    "new": [
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "-c",
+      "mcp_servers.blackfox-harness.default_tools_approval_mode=\"approve\"",
+      "{opts}",
+      "-"
+    ],
+    "resume": [
+      "exec",
+      "--json",
+      "--skip-git-repo-check",
+      "-c",
+      "mcp_servers.blackfox-harness.default_tools_approval_mode=\"approve\"",
+      "{opts}",
+      "resume",
+      "{native_id}",
+      "-"
+    ]
+  },
+  "options": {
+    "model": {
+      "label": "Модель",
+      "type": "text",
+      "default": "gpt-6.2-astra",
+      "suggest": [
+        "gpt-6.2-astra",
+        "gpt-6.2-sol",
+        "gpt-6.1-terra"
+      ],
+      "suggest_file": {
+        "file": "~/.codex/models_cache.json",
+        "path": "models[*].slug"
+      },
+      "args": [
+        "-m",
+        "{value}"
+      ]
+    },
+    "sandbox": {
+      "label": "Песочница",
+      "type": "choice",
+      "default": "workspace-write",
+      "choices": [
+        {
+          "value": "read-only",
+          "label": "Только чтение",
+          "args": [
+            "-s",
+            "read-only"
+          ]
+        },
+        {
+          "value": "workspace-write",
+          "label": "Запись в рабочей папке",
+          "args": [
+            "-s",
+            "workspace-write"
+          ]
+        },
+        {
+          "value": "auto",
+          "label": "Авто (проверка запросов)",
+          "args": [
+            "--approve-for-me"
+          ]
+        },
+        {
+          "value": "full",
+          "label": "⚠ Без песочницы и вопросов",
+          "args": [
+            "--dangerously-bypass-approvals-and-sandbox"
+          ],
+          "danger": true
+        }
+      ]
+    },
+    "effort": {
+      "label": "Усилие рассуждения",
+      "type": "choice",
+      "choices": [
+        {
+          "value": "",
+          "label": "Как в конфиге",
+          "args": []
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "args": [
+            "-c",
+            "model_reasoning_effort=\"low\""
+          ]
+        },
+        {
+          "value": "medium",
+          "label": "medium",
+          "args": [
+            "-c",
+            "model_reasoning_effort=\"medium\""
+          ]
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "args": [
+            "-c",
+            "model_reasoning_effort=\"high\""
+          ]
+        }
+      ]
+    },
+    "extra": {
+      "label": "Свои аргументы",
+      "type": "args"
+    }
+  },
+  "parser": {
+    "format": "jsonl",
+    "rules": [
+      {
+        "match": {
+          "type": "thread.started"
+        },
+        "session_id": "thread_id"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "agent_message"
+        },
+        "text": "item.text"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "reasoning"
+        },
+        "thinking": "item.text"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "command_execution"
+        },
+        "tool": "item.type",
+        "tool_input": "item.command"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "file_change"
+        },
+        "tool": "item.type",
+        "tool_input": "item.changes"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "mcp_tool_call"
+        },
+        "tool": "item.tool",
+        "tool_input": "item.arguments"
+      },
+      {
+        "match": {
+          "type": "item.completed",
+          "item.type": "error"
+        },
+        "thinking": "item.message"
+      },
+      {
+        "match": {
+          "type": "turn.failed"
+        },
+        "error": "error.message"
+      },
+      {
+        "match": {
+          "type": "turn.completed"
+        },
+        "usage": "usage"
+      }
+    ]
+  },
+  "native": {
+    "new": [],
+    "resume": [
+      "resume",
+      "{native_id}"
+    ]
+  },
+  "mcp": {
+    "add": [
+      "mcp",
+      "add",
+      "{name}",
+      "--url",
+      "{url}"
+    ],
+    "remove": [
+      "mcp",
+      "remove",
+      "{name}"
+    ],
+    "check": [
+      "mcp",
+      "get",
+      "{name}"
+    ]
+  },
+  "memory_file": "AGENTS.md",
+  "autonomy": {
+    "option": "sandbox",
+    "auto": "auto",
+    "full": "full",
+    "keep": [
+      "read-only"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+hub/data/
+__pycache__/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+research/
+
+# heavy local binaries and benchmark logs
+tools/bench/llama.cpp/
+tools/bench/results/
