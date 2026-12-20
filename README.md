@@ -78,6 +78,14 @@ Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home 
 
 </details>
 
+## Download · Завантажити · Скачать
+
+📦 [**APK 0.7.0**](https://github.com/donkon773-afk/BlackFox-Multi-Harness/releases/latest) (Android 8+)
+
+- 🇬🇧 Debug-signed build. Allow installs from unknown sources, then open the APK.
+- 🇺🇦 Збірка з debug-підписом. Дозвольте встановлення з невідомих джерел і відкрийте APK.
+- 🇷🇺 Сборка с debug-подписью. Разрешите установку из неизвестных источников и откройте APK.
+
 ## 🦊 BlackFox ecosystem
 
 | Project | What it is |
@@ -252,3 +260,7 @@ python -m pip install -r hub\requirements-router.txt   # один раз: биб
 ```powershell
 python -m unittest discover -s tests
 ```
+
+## License
+
+[MIT](LICENSE)
