@@ -1,3 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BlackFox Multi-Harness</string>
+    <string name="notif_channel_done_name">Agent turns</string>
+    <string name="notif_channel_done_desc">An agent finished working while the app was in the background</string>
+    <string name="notif_channel_watch_name">Turn monitoring</string>
+    <string name="notif_channel_watch_desc">Shown while agents are working</string>
+    <string name="notif_agents_working">Agents are working</string>
+    <string name="notif_working_count">Working: %1$d</string>
+    <string name="notif_turn_done">Turn finished</string>
+    <string name="voice_prompt">Speak now</string>
 </resources>

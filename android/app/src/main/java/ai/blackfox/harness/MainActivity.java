@@ -227,12 +227,22 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setLang(String lang) {
+            String normalized = ("en".equals(lang) || "uk".equals(lang) || "ru".equals(lang)) ? lang : "";
+            prefs.edit().putString("lang", normalized).apply();
+            WatchService.createChannels(MainActivity.this);
+        }
+
+        @JavascriptInterface
         public void startVoice() {
             runOnUiThread(() -> {
+                String lang = WatchService.resolveLang(MainActivity.this);
+                String bcp47 = "uk".equals(lang) ? "uk-UA" : ("ru".equals(lang) ? "ru-RU" : "en-US");
+                String prompt = WatchService.localized(MainActivity.this).getString(R.string.voice_prompt);
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU");
-                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Говорите");
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, bcp47);
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
                 try {
                     startActivityForResult(i, REQ_VOICE);
                 } catch (ActivityNotFoundException e) {

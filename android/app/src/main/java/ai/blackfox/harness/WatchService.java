@@ -8,10 +8,13 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.LocaleList;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -22,6 +25,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -44,15 +48,37 @@ public class WatchService extends Service {
     private volatile String url = "", token = "";
     private int idlePolls, fails;
 
+    static String resolveLang(Context c) {
+        String saved = c.getSharedPreferences("harness", MODE_PRIVATE).getString("lang", "");
+        if ("en".equals(saved) || "uk".equals(saved) || "ru".equals(saved)) return saved;
+        LocaleList sys = Resources.getSystem().getConfiguration().getLocales();
+        String primary = sys.isEmpty() ? Locale.getDefault().getLanguage() : sys.get(0).getLanguage();
+        String low = primary == null ? "" : primary.toLowerCase(Locale.ROOT);
+        if (low.startsWith("uk")) return "uk";
+        if (low.startsWith("ru")) return "ru";
+        return "en";
+    }
+
+    static Context localized(Context c) {
+        Locale loc = Locale.forLanguageTag(resolveLang(c));
+        Configuration cfg = new Configuration(c.getResources().getConfiguration());
+        cfg.setLocale(loc);
+        cfg.setLocales(new LocaleList(loc));
+        return c.createConfigurationContext(cfg);
+    }
+
     static void createChannels(Context c) {
+        Context loc = localized(c);
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        NotificationChannel done = new NotificationChannel(DONE_CHANNEL, "Ходы агентов",
+        NotificationChannel done = new NotificationChannel(DONE_CHANNEL,
+                loc.getString(R.string.notif_channel_done_name),
                 NotificationManager.IMPORTANCE_DEFAULT);
-        done.setDescription("Агент закончил работу, пока приложение было свёрнуто");
+        done.setDescription(loc.getString(R.string.notif_channel_done_desc));
         nm.createNotificationChannel(done);
-        NotificationChannel watch = new NotificationChannel(WATCH_CHANNEL, "Слежение за ходом",
+        NotificationChannel watch = new NotificationChannel(WATCH_CHANNEL,
+                loc.getString(R.string.notif_channel_watch_name),
                 NotificationManager.IMPORTANCE_LOW);
-        watch.setDescription("Показывается, пока агенты работают");
+        watch.setDescription(loc.getString(R.string.notif_channel_watch_desc));
         nm.createNotificationChannel(watch);
     }
 
@@ -67,7 +93,7 @@ public class WatchService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        Notification n = ongoing("Агенты работают");
+        Notification n = ongoing(localized(this).getString(R.string.notif_agents_working));
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(ONGOING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         } else {
@@ -107,7 +133,7 @@ public class WatchService extends Service {
                 idlePolls = now.isEmpty() ? idlePolls + 1 : 0;
                 if (!now.isEmpty()) {
                     getSystemService(NotificationManager.class)
-                            .notify(ONGOING_ID, ongoing("Работают: " + now.size()));
+                            .notify(ONGOING_ID, ongoing(localized(WatchService.this).getString(R.string.notif_working_count, now.size())));
                 }
             } catch (Exception e) {
                 fails++;
@@ -146,7 +172,7 @@ public class WatchService extends Service {
     private Notification ongoing(String text) {
         return new Notification.Builder(this, WATCH_CHANNEL)
                 .setSmallIcon(R.drawable.ic_fg)
-                .setContentTitle("BlackFox Multi-Harness")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText(text)
                 .setContentIntent(openApp(null))
                 .setOngoing(true)
@@ -157,7 +183,7 @@ public class WatchService extends Service {
     private void notifyDone(String id, String title) {
         Notification n = new Notification.Builder(this, DONE_CHANNEL)
                 .setSmallIcon(R.drawable.ic_fg)
-                .setContentTitle("Ход завершён")
+                .setContentTitle(localized(this).getString(R.string.notif_turn_done))
                 .setContentText(title)
                 .setContentIntent(openApp(id))
                 .setAutoCancel(true)
