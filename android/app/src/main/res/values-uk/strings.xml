@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BlackFox Multi-Harness</string>
+    <string name="notif_channel_done_name">Ходи агентів</string>
+    <string name="notif_channel_done_desc">Агент завершив роботу, поки застосунок був згорнутий</string>
+    <string name="notif_channel_watch_name">Стеження за ходом</string>
+    <string name="notif_channel_watch_desc">Показується, поки агенти працюють</string>
+    <string name="notif_agents_working">Агенти працюють</string>
+    <string name="notif_working_count">Працюють: %1$d</string>
+    <string name="notif_turn_done">Хід завершено</string>
+    <string name="voice_prompt">Говоріть</string>
+</resources>
