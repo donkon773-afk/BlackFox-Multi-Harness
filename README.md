@@ -2,6 +2,28 @@
 
 Android remote for the AI coding agents on your PC. Python hub · Android app · part of the BlackFox ecosystem.
 
+## Screenshots
+
+The interface at phone size, filled with sample sessions.
+
+<table>
+  <tr>
+    <td align="center" valign="top"><a href="docs/screenshots/agents.png"><img src="docs/screenshots/agents.png" width="250" alt="Agents"></a><br><sub>Agents</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/sessions.png"><img src="docs/screenshots/sessions.png" width="250" alt="Sessions"></a><br><sub>Sessions</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/session-chat.png"><img src="docs/screenshots/session-chat.png" width="250" alt="A session"></a><br><sub>A session</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="docs/screenshots/coop.png"><img src="docs/screenshots/coop.png" width="250" alt="Rooms"></a><br><sub>Rooms</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/room-chat.png"><img src="docs/screenshots/room-chat.png" width="250" alt="Several agents in one room"></a><br><sub>Several agents in one room</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/artifacts.png"><img src="docs/screenshots/artifacts.png" width="250" alt="Artifacts"></a><br><sub>Artifacts</sub></td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><a href="docs/screenshots/artifact-studio.png"><img src="docs/screenshots/artifact-studio.png" width="250" alt="Artifact studio"></a><br><sub>Artifact studio</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/memory.png"><img src="docs/screenshots/memory.png" width="250" alt="Shared memory"></a><br><sub>Shared memory</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="250" alt="Settings"></a><br><sub>Settings</sub></td>
+  </tr>
+</table>
+
 ## About
 
 **BlackFox Multi-Harness** turns your Android phone into a remote control for the AI coding agents on your PC: Claude Code, Codex, Antigravity and Mistral Vibe, plus any other CLI described by a JSON manifest. The CLIs can't run on a phone, so a small Python hub on the PC (port 5833) runs them in the background, and the APK (or any browser) controls the hub.
