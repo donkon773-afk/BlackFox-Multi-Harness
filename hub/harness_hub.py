@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import ipaddress
 import json
 import mimetypes
@@ -24,11 +25,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from adapters import Registry  # noqa: E402
+from apps import AppManager, NotOwner, apps_dir  # noqa: E402
 from artifacts import detect_kind, discover_native_artifacts, make_diff, read_artifact_file  # noqa: E402
 import chains  # noqa: E402
 from engine import Engine  # noqa: E402
 from mcp_server import McpServer  # noqa: E402
-from router import RouterManager  # noqa: E402
+from router import RouterManager, seal, unseal  # noqa: E402
 from store import Store  # noqa: E402
 
 VERSION = "0.7.0"
@@ -39,10 +41,21 @@ ALLOWED_NETS = [ipaddress.ip_network(n) for n in
                 ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "::1/128")]
 
 
+def read_config() -> dict:
+    f = DATA / "config.json"
+    for wait in (0.1, 0.2, 0.4, None):
+        try:
+            return json.loads(f.read_text("utf-8")) if f.exists() else {}
+        except (ValueError, PermissionError):  # работающий хаб как раз записывает файл
+            if wait is None:
+                raise
+            time.sleep(wait)
+
+
 def load_config(port: int | None) -> dict:
     DATA.mkdir(parents=True, exist_ok=True)
-    f = DATA / "config.json"
-    cfg = json.loads(f.read_text("utf-8")) if f.exists() else {}
+    cfg = read_config()
+    before = dict(cfg)
     cfg.setdefault("port", 5833)
     if port:
         cfg["port"] = port
@@ -51,12 +64,40 @@ def load_config(port: int | None) -> dict:
     cfg.setdefault("workspaces", [cfg["default_cwd"]])
     cfg.setdefault("open_on_pc", True)
     cfg.setdefault("autonomy", "off")
-    f.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+    if cfg != before:
+        save_config(cfg)
     return cfg
 
 
 def save_config(cfg: dict) -> None:
     (DATA / "config.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+
+
+# Общий токен хаба есть у каждого ИИ-клиента: он записан в адресе MCP. Поэтому согласие владельца
+# подтверждает отдельный ключ. Его получают только телефон и панель при подключении (--print-pair),
+# MCP его не принимает. В config.json он лежит под DPAPI: прочитать файл хаба для согласия мало.
+def owner_key(cfg: dict) -> str:
+    """Ключ владельца; пусто — его ещё нет или он запечатан другой учётной записью Windows."""
+    try:
+        return unseal(cfg["owner_key"])
+    except (KeyError, TypeError, ValueError, RuntimeError):
+        return ""
+
+
+def ensure_owner_key(cfg: dict) -> str:
+    """Создаёт ключ при первом запуске. Делает это только сам хаб: ключ, напечатанный раньше,
+    ещё работающий старый хаб не узнал бы."""
+    key = owner_key(cfg)
+    if key:
+        return key
+    key = secrets.token_urlsafe(24)
+    try:
+        cfg["owner_key"] = seal(key)
+    except RuntimeError as e:
+        print(f"  ключ владельца не создан, запуск программ с телефона недоступен: {e}", flush=True)
+        return ""
+    save_config(cfg)
+    return key
 
 
 def local_ips() -> list[str]:
@@ -79,12 +120,15 @@ def local_ips() -> list[str]:
 class App:
     def __init__(self, port: int | None):
         self.cfg = load_config(port)
+        self.owner_key = ensure_owner_key(self.cfg)
         self.store = Store(DATA / "harness.db")
         self.reg = Registry()
         self.engine = Engine(self.store, self.reg, self.cfg)
         self.mcp = McpServer(self.store, self.engine, self.reg)
         self.router = RouterManager(DATA, self.store.bus)
         self.mcp.router = self.router
+        self.apps = AppManager(DATA, self.store.bus)
+        self.mcp.apps = self.apps
         self.engine.cloud.mcp = self.mcp  # облачный агент вызывает ту же шину
         self.engine.start_scheduler()     # таймеры комнат
 
@@ -92,13 +136,115 @@ class App:
         return pair_info(self.cfg)
 
 
-def pair_info(cfg: dict) -> dict:
+def pair_info(cfg: dict, key: str = "") -> dict:
+    """Данные для подключения. key — ключ владельца: только для --print-pair, в ответы API он не попадает.
+    token — для телефона и панели, mcp_token — для ИИ-клиентов."""
+    token = key or cfg["token"]
     urls = [f"http://{ip}:{cfg['port']}" for ip in local_ips()]
     lan = next((u for u in urls if "//192.168." in u), urls[0] if urls else "")
     name = socket.gethostname()
-    return {"urls": urls, "token": cfg["token"], "name": name,
-            "deeplink": f"bfharness://pair?url={urllib.parse.quote(lan, safe=':/')}&token={cfg['token']}"
+    return {"urls": urls, "token": token, "owner": bool(key), "mcp_token": cfg["token"], "name": name,
+            "deeplink": f"bfharness://pair?url={urllib.parse.quote(lan, safe=':/')}&token={token}"
                         f"&name={urllib.parse.quote(name)}"}
+
+
+# ------------------------------------------------------------------ запуск рядом с работающим хабом
+def running_features(port: int, wait: float = 0) -> list | None:
+    """Возможности хаба, который сейчас отвечает на этом порту; None — там никого нет.
+    wait — сколько секунд ждать хаб, который только запускается."""
+    until = time.monotonic() + wait
+    while True:
+        con = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        try:
+            con.request("GET", "/api/health")
+            d = json.loads(con.getresponse().read())
+            return list(d.get("features") or [])
+        except ConnectionRefusedError:
+            if time.monotonic() >= until:
+                return None
+            time.sleep(0.3)
+        except (OSError, http.client.HTTPException, ValueError, AttributeError, TypeError):
+            return []  # кто-то отвечает, но не так, как эта версия хаба
+        finally:
+            con.close()
+
+
+def pair_config(port: int | None, wait: float = 0) -> dict:
+    """Настройки для --print-pair. Файл принадлежит работающему хабу, поэтому здесь он только читается;
+    создаётся он, лишь когда хаб ещё ни разу не запускали. Если хаб как раз запускается, файл создаст он:
+    иначе токен в файле мог бы отличаться от того, который хаб держит в памяти."""
+    until = time.monotonic() + wait
+    cfg = read_config()
+    while not cfg.get("token") and time.monotonic() < until:
+        time.sleep(0.3)
+        cfg = read_config()
+    if not cfg.get("token"):
+        return load_config(port)
+    cfg["port"] = port or cfg.get("port", 5833)
+    return cfg
+
+
+def pair_key(cfg: dict, wait: float = 0) -> str:
+    """Ключ владельца, если его примет хаб, который сейчас работает. Прежняя версия хаба ключа не знает,
+    даже когда он уже записан в config.json: ей подходит только общий токен."""
+    features = running_features(cfg["port"], wait)
+    if wait:  # только что запущенный хаб мог создать ключ после того, как файл прочитали
+        cfg.update({k: v for k, v in read_config().items() if k in ("token", "owner_key")})
+    return owner_key(cfg) if features is None or "owner-key" in features else ""
+
+
+def router_url(cfg: dict, wait: float = 0) -> str:
+    """Адрес окна «Роутер»; пусто — хаб не запущен. Ключа в адресе нет: он виден в списке процессов и остаётся
+    в журнале браузера. Вместо ключа — билет на один вход; прежняя версия хаба билетов не выдаёт, ей нужен
+    общий токен."""
+    if running_features(cfg["port"], wait) is None:
+        return ""
+    key = pair_key(cfg)
+    page = f"http://127.0.0.1:{cfg['port']}/router.html"
+    if key:
+        con = http.client.HTTPConnection("127.0.0.1", cfg["port"], timeout=10)
+        try:
+            con.request("POST", "/api/ticket", headers={"X-Harness-Token": key})
+            r = con.getresponse()
+            d = json.loads(r.read())
+            if r.status == 200:
+                return f"{page}#ticket={d['ticket']}"
+        except (OSError, http.client.HTTPException, ValueError):
+            pass
+        finally:
+            con.close()
+    return f"{page}#token={cfg['token']}"
+
+
+TICKET_TTL = 120  # секунд: браузер может впервые создавать свой профиль
+TICKETS: dict[str, float] = {}
+
+
+def new_ticket() -> str:
+    now = time.monotonic()
+    for t, until in list(TICKETS.items()):
+        if until < now:
+            TICKETS.pop(t, None)
+    ticket = secrets.token_urlsafe(24)
+    TICKETS[ticket] = now + TICKET_TTL
+    return ticket
+
+
+def use_ticket(ticket) -> bool:
+    return TICKETS.pop(str(ticket), 0) > time.monotonic()
+
+
+def inside(path: Path, *folders: Path) -> bool:
+    """Лежит ли путь в одной из папок. Сравниваются сами папки на диске: регистр, короткое имя, ссылка
+    или сетевой путь к этому же ПК проверку не обходят."""
+    for p in (path, *path.parents):
+        for f in folders:
+            try:
+                if os.path.samefile(p, f):
+                    return True
+            except OSError:
+                pass
+    return False
 
 
 APP: App
@@ -172,8 +318,9 @@ class Handler(BaseHTTPRequestHandler):
         return any(ip in n for n in ALLOWED_NETS)
 
     def authed(self, qs: dict) -> bool:
-        tok = self.headers.get("X-Harness-Token") or (qs.get("token") or [""])[0]
-        return secrets.compare_digest(tok, APP.cfg["token"])
+        tok = (self.headers.get("X-Harness-Token") or (qs.get("token") or [""])[0]).encode("utf-8", "replace")
+        self.owner = bool(APP.owner_key) and secrets.compare_digest(tok, APP.owner_key.encode("utf-8"))
+        return self.owner or secrets.compare_digest(tok, APP.cfg["token"].encode("utf-8"))
 
     # ------------------------------------------------ маршрутизация
     def do_OPTIONS(self):
@@ -209,12 +356,21 @@ class Handler(BaseHTTPRequestHandler):
             if not parts or parts[0] != "api":
                 return self.static(u.path)
             if parts[1:2] == ["health"]:
-                return self.send_json({"name": "BlackFox Multi-Harness", "version": VERSION})
+                # features — чтобы панель знала возможности хаба и не стучалась в старый
+                return self.send_json({"name": "BlackFox Multi-Harness", "version": VERSION,
+                                       "features": ["apps"] + (["owner-key"] if APP.owner_key else [])})
+            if parts[1:] == ["ticket", "use"] and method == "POST":
+                b = self.body()
+                if not self.client_ip().is_loopback or not isinstance(b, dict) or not use_ticket(b.get("ticket")):
+                    return self.fail(401, "окно уже открывали по этой ссылке или она устарела")
+                return self.send_json({"token": APP.owner_key})
             if not self.authed(qs):
                 return self.fail(401, "нужен токен хаба")
             return self.api(method, parts[1:], qs)
         except KeyError as e:
             return self.fail(404, str(e).strip("'"))
+        except NotOwner as e:
+            return self.fail(403, str(e))
         except (ValueError, RuntimeError) as e:
             return self.fail(400, str(e))
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -242,9 +398,15 @@ class Handler(BaseHTTPRequestHandler):
     # ------------------------------------------------ MCP
     def mcp(self, method: str, parts: list[str]):
         # /mcp/<client>/<token> — только с этого ПК: MCP нужен локальным CLI, а не сети.
+        # Токен можно прислать и заголовком X-Harness-Token: тогда его нет в файле настроек клиента.
         if not self.client_ip().is_loopback:
             return self.fail(403, "MCP доступен только локально")
-        if len(parts) != 3 or not secrets.compare_digest(parts[2], APP.cfg["token"]):
+        token = parts[2] if len(parts) == 3 else self.headers.get("X-Harness-Token", "") if len(parts) == 2 else ""
+        got = token.encode("utf-8", "replace")
+        if not secrets.compare_digest(got, APP.cfg["token"].encode("utf-8")):
+            if APP.owner_key and secrets.compare_digest(got, APP.owner_key.encode("utf-8")):
+                return self.fail(401, "это ключ владельца, ИИ-клиентам он не подходит: с ним агент одобрял бы свои "
+                                      "просьбы сам. Нужен mcp_token из вывода python hub\\harness_hub.py --print-pair")
             return self.fail(401, "неверный токен MCP")
         client = parts[1]
         if method == "GET":
@@ -278,6 +440,11 @@ class Handler(BaseHTTPRequestHandler):
         b = self.body() if method == "POST" else {}
         head = p[0] if p else ""
 
+        if p == ["ticket"] and method == "POST":
+            if not self.owner:
+                raise NotOwner("открыть окно с правами владельца", "откройте его через router_app.ps1")
+            return self.send_json({"ticket": new_ticket()})
+
         if head == "state" and method == "GET":
             art_cnt = (st.one("SELECT COUNT(*) AS c FROM artifacts") or {}).get("c", 0)
             return self.send_json({
@@ -309,6 +476,8 @@ class Handler(BaseHTTPRequestHandler):
 
         if head == "router":
             return self.router_api(method, p[1:], qs, b)
+        if head == "apps":
+            return self.apps_api(method, p[1:], b)
 
         if head == "cloud":  # агент Claude Platform: настройки, проверка, environment
             cl = eng.cloud
@@ -534,6 +703,8 @@ class Handler(BaseHTTPRequestHandler):
                 path_str = (b.get("path") or "").strip()
                 if not path_str:
                     raise ValueError("нужен путь к файлу")
+                if inside(Path(path_str).resolve(), DATA):
+                    raise ValueError("данные хаба в артефакты не импортируются")
                 info = read_artifact_file(path_str)
                 art = st.artifact_save(
                     (b.get("title") or "").strip() or info["title"],
@@ -599,7 +770,15 @@ class Handler(BaseHTTPRequestHandler):
                 dest = (Path(cwd) / safe_name).resolve()
                 if not dest.is_relative_to(Path(cwd).resolve()):
                     raise ValueError("недопустимое имя файла")
+                # Манифест решает, что запустится без вопроса, а в папке хаба лежат его код, панель и настройки:
+                # иначе общий токен давал бы себе права владельца.
+                # То же с папками самих программ: подменённый .exe запустился бы вместо настоящего.
+                homes = [Path(m["exe"]).parent for m in APP.apps._load()[0] if m.get("exe")]
+                if not self.owner and inside(dest, APP.apps.folder or apps_dir(), HUB_DIR.parent, DATA, *homes):
+                    raise NotOwner("сохранять файлы в папку хаба и папки программ", "выберите другую папку")
                 if art["kind"] == "image" and art["content"].startswith("data:"):
+                    if dest.suffix.lower() not in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".ico"):
+                        raise ValueError(f"изображение не сохраняют с расширением {dest.suffix or 'без имени'}")
                     import base64
                     _, b64 = art["content"].split(",", 1)
                     dest.write_bytes(base64.b64decode(b64))
@@ -684,9 +863,16 @@ class Handler(BaseHTTPRequestHandler):
     def router_api(self, method: str, p: list[str], qs: dict, b: dict):
         r = APP.router
         sub = p[0] if p else ""
+
+        def need_owner(what: str):
+            if not self.owner:
+                raise NotOwner(what, "откройте окно «Роутер» через router_app.ps1")
+
         if not sub and method == "GET":
-            return self.send_json(r.overview())
+            # owner — чтобы панель не предлагала кнопки, на которые хаб ответит отказом
+            return self.send_json(r.overview() | {"owner": self.owner})
         if sub == "config" and method == "POST":
+            need_owner("менять доступ к роутеру")  # здесь и адрес, куда уходит пароль, и политика подтверждений
             return self.send_json(r.configure(b.get("host"), b.get("username"), b.get("password"), b.get("policy")))
         if sub == "connect" and method == "POST":
             return self.send_json({"firmware": r.read("firmware", fresh=True), "kind": r.client_kind})
@@ -699,14 +885,39 @@ class Handler(BaseHTTPRequestHandler):
         if sub == "nodes" and method == "POST":
             return self.send_json(r.set_nodes(b.get("nodes") or []))
         if sub == "action" and method == "POST":
+            need_owner("менять настройки роутера")
             return self.send_json(r.submit(b.get("action", ""), b.get("params") or {}, by="user", human=True))
         if sub == "cloud" and method == "POST":
             en = b.get("enabled")
+            if en or b.get("issue"):  # закрыть вход и отозвать токен можно и без ключа
+                need_owner("открывать роутер облачным ИИ")
             return self.send_json(r.cloud_config(None if en is None else bool(en), b.get("issue", ""),
                                                  b.get("revoke", "")))
         if sub == "decide" and len(p) == 2 and method == "POST":
-            return self.send_json(r.decide(p[1], bool(b.get("approve")), by="user"))
+            approve = b.get("approve") is True
+            if approve:  # отклонить может любой, как и просьбу о запуске программы
+                need_owner("разрешать изменения роутера")
+            return self.send_json(r.decide(p[1], approve, by="user" if self.owner else "shared-token"))
         raise KeyError(f"нет маршрута /router/{'/'.join(p)}")
+
+    # ------------------------------------------------ программы на ПК
+    def apps_api(self, method: str, p: list[str], b: dict):
+        a = APP.apps
+        if not isinstance(b, dict):
+            raise ValueError("нужен объект JSON")
+        if not p and method == "GET":
+            return self.send_json(a.list())
+        if p == ["requests"] and method == "GET":
+            # owner — чтобы панель не предлагала кнопки, на которые хаб ответит отказом
+            return self.send_json(a.inbox() | {"owner": self.owner})
+        if len(p) == 3 and p[0] == "requests" and p[2] == "decide" and method == "POST":
+            return self.send_json(a.decide(p[1], b.get("approve") is True, owner=self.owner))
+        if len(p) == 2 and p[1] == "launch" and method == "POST":
+            # только id из адреса: путь и аргументы программы снаружи не принимаются
+            if set(b) - {"confirm"}:
+                raise ValueError("в запросе может быть только confirm")
+            return self.send_json(a.launch(p[0], b.get("confirm") is True, owner=self.owner))
+        raise KeyError(f"нет маршрута /apps/{'/'.join(p)}")
 
     # ------------------------------------------------ SSE
     def stream(self, scopes: set[str]):
@@ -848,10 +1059,20 @@ def main():
     global APP
     ap = argparse.ArgumentParser(description="BlackFox Multi-Harness hub")
     ap.add_argument("--port", type=int)
-    ap.add_argument("--print-pair", action="store_true", help="напечатать адрес и токен для телефона и выйти")
+    ap.add_argument("--print-pair", action="store_true",
+                    help="напечатать адрес, token для телефона и панели, mcp_token для ИИ-клиентов и выйти")
+    ap.add_argument("--router-url", action="store_true", help="напечатать адрес окна «Роутер» и выйти")
+    ap.add_argument("--wait", type=float, default=0, help="сколько секунд ждать хаб, который только запускается")
     args = ap.parse_args()
-    if args.print_pair:  # без открытия базы: не мешает уже запущенному хабу
-        print(json.dumps(pair_info(load_config(args.port)), ensure_ascii=False))
+    if args.print_pair or args.router_url:  # без открытия базы: не мешает уже запущенному хабу
+        cfg = pair_config(args.port, args.wait)
+        if args.router_url:
+            url = router_url(cfg, args.wait)
+            if not url:
+                sys.exit("хаб не запущен: start_hub.ps1")
+            print(url)
+        else:
+            print(json.dumps(pair_info(cfg, pair_key(cfg, args.wait)), ensure_ascii=False))
         return
     APP = App(args.port)
     pair = APP.pair_info()

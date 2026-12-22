@@ -33,7 +33,7 @@ class Fake:
 
     def __init__(self):
         self.resv = [Resv("AA-BB-CC-00-00-01", IPv4Address("192.168.0.10"), "pc-3060")]
-        self.devs = [Dev("AA-BB-CC-00-00-01", IPv4Address("192.168.0.164"), "pc"),
+        self.devs = [Dev("AA-BB-CC-00-00-01", IPv4Address("192.168.0.10"), "pc"),
                      Dev("AA-BB-CC-00-00-02", IPv4Address("192.168.0.77"), "mac")]
         self.calls = []
 
@@ -57,6 +57,10 @@ class Fake:
     def reboot(self):
         self.calls.append(("reboot",))
 
+    def request(self, path, data):
+        self.calls.append((path, data))
+        return {}
+
 
 class RouterTest(unittest.TestCase):
     def setUp(self):
@@ -71,7 +75,7 @@ class RouterTest(unittest.TestCase):
     def test_plain_strips_private_fields(self):
         d = router.plain(self.fake.devs[0])
         self.assertEqual(d["macaddr"], "AA-BB-CC-00-00-01")
-        self.assertEqual(d["ipaddr"], "192.168.0.164")
+        self.assertEqual(d["ipaddr"], "192.168.0.10")
 
     def test_ai_change_waits_for_approval(self):
         ch = self.m.submit("reservation_add", {"mac": "aa:bb:cc:00:00:02", "ip": "192.168.0.11"}, by="claude",
@@ -114,6 +118,16 @@ class RouterTest(unittest.TestCase):
             self.m.submit("format_flash", {}, by="x")
         with self.assertRaises(ValueError):
             self.m.raw_read("admin/system?form=reboot", "operation=write")
+
+    def test_raw_read_cannot_smuggle_a_write(self):
+        for data in ("operation=write&operation=read", "operation=read&operation=write", "op%65ration=write&operation=read",
+                     "operation=read&Operation=write", "x=1", "operation=read%26operation=write", "operation=read;x"):
+            with self.assertRaises(ValueError, msg=data):
+                self.m.raw_read("admin/system?form=reboot", data)
+        self.assertEqual(self.fake.calls, [])
+        # роутер делит строку и по «;»: до него она доходит уже закодированной
+        self.m.raw_read("admin/system?form=x", "a=1;operation=write&operation=load")
+        self.assertEqual(self.fake.calls, [("admin/system?form=x", "a=1%3Boperation%3Dwrite&operation=load")])
 
     def test_cluster_diff(self):
         self.m.set_nodes([{"mac": "aa:bb:cc:00:00:01", "name": "pc-3060", "role": "gpu", "ip": "192.168.0.10"},

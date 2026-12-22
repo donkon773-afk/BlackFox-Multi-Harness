@@ -27,7 +27,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 
@@ -396,10 +396,13 @@ class RouterManager:
         path = (path or "").lstrip("/")
         if not re.match(r"^[\w/\-]+(\?form=[\w\-]+)?$", path):
             raise ValueError("path вида admin/network?form=lan_ipv4")
-        op = dict(x.split("=", 1) for x in data.split("&") if "=" in x).get("operation", "")
-        if op not in ("read", "load"):
+        # Роутеру уходит разобранный здесь запрос, а не исходная строка: повтор operation, «;» или %-код
+        # он мог бы прочитать иначе и выполнить запись без подтверждения.
+        pairs = parse_qsl(str(data), keep_blank_values=True)
+        ops = [v for k, v in pairs if k.strip().lower() == "operation"]
+        if ops not in (["read"], ["load"]):
             raise ValueError("raw_read только для operation=read|load; запись — действие raw_write")
-        return plain(self._run(lambda c: c.request(path, data)))
+        return plain(self._run(lambda c: c.request(path, urlencode(pairs))))
 
     def overview(self) -> dict:
         """Состояние для приложения: без входа в роутер, если пароля нет."""

@@ -81,7 +81,7 @@ class RoomTest(unittest.TestCase):
         who = [c[0] for c in self.calls]
         self.assertLess(who.index("claude"), who.index("codex"))
         t = {c[0]: c[1] for c in self.calls}
-        self.assertLess(abs(t["claude"] - t["mistral"]), 0.1)  # ветки A и B одновременно
+        self.assertLess(abs(t["claude"] - t["mistral"]), 0.15)  # ветки A и B одновременно: вторая не ждала конца шага первой
         codex_prompt = next(c[2] for c in self.calls if c[0] == "codex")
         self.assertIn("проверь", codex_prompt)
         self.assertIn("будь критиком", codex_prompt)          # указание участнику

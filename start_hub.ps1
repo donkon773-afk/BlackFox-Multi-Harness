@@ -77,12 +77,13 @@ if ($Install) {
     $Pair = $true
 }
 
+$wait = 0
 if (-not $Console -and -not (Get-HubProcess)) {
     $py = (Get-Command pythonw.exe -ErrorAction SilentlyContinue).Source
     if (-not $py) { $py = (Get-Command python.exe).Source }
     Start-Process -FilePath $py -ArgumentList "`"$Hub\harness_hub.py`"" -WorkingDirectory $Hub -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $Data 'hub.log') -RedirectStandardError (Join-Path $Data 'hub.err.log')
-    Start-Sleep -Seconds 2
+    $wait = 20  # новый хаб при первом запуске создаёт ключ владельца: без него сопряжение было бы неполным
 }
 
 if ($Console) {
@@ -90,20 +91,30 @@ if ($Console) {
     return
 }
 
-$info = & python (Join-Path $Hub 'harness_hub.py') --print-pair | ConvertFrom-Json
+$info = & python (Join-Path $Hub 'harness_hub.py') --print-pair --wait $wait | ConvertFrom-Json
 "BlackFox Multi-Harness запущен."
 $info.urls | ForEach-Object { "  $_" }
 
 if ($Pair) {
-    $url = $info.urls | Where-Object { $_ -like 'http://192.168.*' } | Select-Object -First 1
-    if (-not $url) { $url = $info.urls[0] }
+    # Домашний адрес первым, остальные (например, Tailscale) — запасные.
+    $urls = @($info.urls | Where-Object { $_ -like 'http://192.168.*' }) + @($info.urls | Where-Object { $_ -notlike 'http://192.168.*' })
     $name = [uri]::EscapeDataString($(if ($info.name) { $info.name } else { $env:COMPUTERNAME }))
-    $link = "bfharness://pair?url=$url&token=$($info.token)&name=$name"
     $adb = Find-Adb
     $devices = (& $adb devices) -split "`n" | Select-Object -Skip 1 | Where-Object { $_ -match '\tdevice' } | ForEach-Object { ($_ -split "`t")[0] }
     foreach ($d in $devices) {
+        # Телефон может быть не в домашней сети: отправляем первый адрес, который отвечает с него самого.
+        $url = $urls | Where-Object {
+            $u = [uri]$_
+            (& $adb -s $d shell "nc -z -w 3 $($u.Host) $($u.Port) 2>/dev/null && echo OK") -match 'OK'
+        } | Select-Object -First 1
+        if (-not $url) { $url = $urls[0]; "Телефон $d сейчас не видит хаб ни по одному адресу, отправляю $url" }
+        $link = "bfharness://pair?url=$url&token=$($info.token)&name=$name"
         & $adb -s $d shell am start -a android.intent.action.VIEW -d "'$link'" ai.blackfox.harness | Out-Null
-        "Сопряжение отправлено: $d"
+        "Сопряжение отправлено: $d, адрес $url"
+    }
+    if (-not $info.owner) {
+        'Передан только общий токен: работающий хаб не знает ключа владельца. С телефона нельзя будет разрешать запуск'
+        'программ и изменения роутера. Перезапустите хаб (-Stop, затем без параметров) и повторите -Pair.'
     }
     if (-not $devices) { 'Нет телефонов в adb: включите «Отладку по Wi-Fi» и используйте -AdbConnect <IP:порт>.' }
 }

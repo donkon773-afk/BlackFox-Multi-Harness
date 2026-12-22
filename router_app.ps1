@@ -18,12 +18,16 @@ $running = Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
     Where-Object { $_.CommandLine -like '*harness_hub.py*' }
 if (-not $running) {
     & (Join-Path $Root 'start_hub.ps1')
-    Start-Sleep -Seconds 2
 }
 
-$pair = & $Py (Join-Path $Root 'hub\harness_hub.py') --print-pair | ConvertFrom-Json
-$cfg = Get-Content (Join-Path $Root 'hub\data\config.json') -Raw | ConvertFrom-Json
-$url = "http://127.0.0.1:$($cfg.port)/router.html#token=$($pair.token)"
+# В адресе — билет на один вход, а не ключ владельца: адрес виден в списке процессов и остаётся в журнале браузера.
+$url = & $Py (Join-Path $Root 'hub\harness_hub.py') --router-url --wait 20
+if (-not $url) {
+    # ярлык запускает скрипт без окна: без сообщения щелчок выглядел бы так, будто ничего не случилось
+    $text = 'Хаб BlackFox не ответил, поэтому окно «Роутер» не открыто. Подождите минуту и попробуйте снова.'
+    [void](New-Object -ComObject WScript.Shell).Popup($text, 30, 'BlackFox Router', 48)
+    throw $text
+}
 
 # Edge или Chrome в режиме приложения: своё окно без вкладок и адресной строки.
 $browser = $null

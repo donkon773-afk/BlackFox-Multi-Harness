@@ -1,0 +1,254 @@
+{
+  "id": "bfcode",
+  "name": "BF-Code",
+  "vendor": "BlackFox",
+  "color": "#e0562b",
+  "glyph": "B",
+  "bin": [
+    "%BFCODE_EXE%",
+    "bfcode"
+  ],
+  "note": "Локальная модель BlackFox Link: сервер модели должен быть запущен. Программа ищется в PATH или по переменной BFCODE_EXE.",
+  "features": [
+    "Локальная модель, без облака",
+    "Сессии с продолжением",
+    "Правки, документы, git",
+    "Агенты",
+    "MCP"
+  ],
+  "turn": {
+    "prompt_via": "file",
+    "new": [
+      "--root",
+      "{cwd}",
+      "--prompt-file",
+      "{prompt_file}",
+      "--output",
+      "jsonl",
+      "--no-input",
+      "{opts}"
+    ],
+    "resume": [
+      "--root",
+      "{cwd}",
+      "--prompt-file",
+      "{prompt_file}",
+      "--output",
+      "jsonl",
+      "--no-input",
+      "--resume",
+      "{native_id}",
+      "{opts}"
+    ]
+  },
+  "options": {
+    "permission": {
+      "label": "Разрешения",
+      "type": "choice",
+      "default": "auto-edit",
+      "choices": [
+        {
+          "value": "ask",
+          "label": "Спрашивать (в фоне — отказ)",
+          "args": [
+            "--permission",
+            "ask"
+          ]
+        },
+        {
+          "value": "plan",
+          "label": "Только план",
+          "args": [
+            "--permission",
+            "plan"
+          ]
+        },
+        {
+          "value": "auto-edit",
+          "label": "Правки без вопросов",
+          "args": [
+            "--permission",
+            "auto-edit"
+          ]
+        },
+        {
+          "value": "auto",
+          "label": "Авто",
+          "args": [
+            "--permission",
+            "auto"
+          ]
+        }
+      ]
+    },
+    "effort": {
+      "label": "Усилие",
+      "type": "choice",
+      "choices": [
+        {
+          "value": "",
+          "label": "По умолчанию",
+          "args": []
+        },
+        {
+          "value": "low",
+          "label": "low",
+          "args": [
+            "--effort",
+            "low"
+          ]
+        },
+        {
+          "value": "medium",
+          "label": "medium",
+          "args": [
+            "--effort",
+            "medium"
+          ]
+        },
+        {
+          "value": "high",
+          "label": "high",
+          "args": [
+            "--effort",
+            "high"
+          ]
+        },
+        {
+          "value": "max",
+          "label": "max",
+          "args": [
+            "--effort",
+            "max"
+          ]
+        }
+      ]
+    },
+    "agent": {
+      "label": "Агент",
+      "type": "text",
+      "suggest": [
+        "explore",
+        "reviewer",
+        "analyst",
+        "writer",
+        "doc-editor"
+      ],
+      "args": [
+        "--agent",
+        "{value}"
+      ]
+    },
+    "model": {
+      "label": "Модель",
+      "type": "text",
+      "args": [
+        "--model",
+        "{value}"
+      ]
+    },
+    "endpoint": {
+      "label": "Адрес сервера модели",
+      "type": "text",
+      "suggest": [
+        "http://127.0.0.1:8080",
+        "http://127.0.0.1:11434",
+        "http://127.0.0.1:1234"
+      ],
+      "args": [
+        "--endpoint",
+        "{value}"
+      ]
+    },
+    "extra": {
+      "label": "Свои аргументы",
+      "type": "args"
+    }
+  },
+  "parser": {
+    "format": "jsonl",
+    "rules": [
+      {
+        "match": {
+          "type": "session"
+        },
+        "session_id": "id"
+      },
+      {
+        "match": {
+          "type": "text"
+        },
+        "text": "delta",
+        "delta": true
+      },
+      {
+        "match": {
+          "type": "thinking"
+        },
+        "thinking": "text"
+      },
+      {
+        "match": {
+          "type": "tool"
+        },
+        "tool": "name",
+        "tool_input": "input"
+      },
+      {
+        "match": {
+          "type": "denied"
+        },
+        "denied": "tool"
+      },
+      {
+        "match": {
+          "type": "usage"
+        },
+        "usage": "usage"
+      },
+      {
+        "match": {
+          "type": "error"
+        },
+        "error": "message"
+      },
+      {
+        "match": {
+          "type": "final"
+        },
+        "final": "text"
+      }
+    ]
+  },
+  "mcp": {
+    "add": [
+      "mcp",
+      "add",
+      "{name}",
+      "--url",
+      "{url}",
+      "--trust",
+      "--read-only",
+      "room_list,room_read,task_list,memory_search,agent_list,artifact_list,artifact_read,router_status,router_read,router_cluster,router_changes"
+    ],
+    "remove": [
+      "mcp",
+      "remove",
+      "{name}"
+    ],
+    "check": [
+      "mcp",
+      "get",
+      "{name}"
+    ]
+  },
+  "memory_file": "AGENTS.md",
+  "autonomy": {
+    "option": "permission",
+    "auto": "auto",
+    "full": "auto",
+    "keep": [
+      "plan"
+    ]
+  }
+}

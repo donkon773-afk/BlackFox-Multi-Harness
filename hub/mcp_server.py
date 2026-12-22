@@ -71,7 +71,19 @@ TOOLS = [
          "required": ["action", "reason"]}},
     {"name": "router_changes", "description": "Предложенные изменения роутера и их судьба: pending | done | failed | rejected.",
      "inputSchema": {"type": "object", "properties": {"status": {"type": "string"}}}},
+    {"name": "app_list", "description": "Программы BlackFox на этом ПК и их состояние: running, stopped, foreign (порт занят другой программой или запущена другая копия), missing. Там же ваши прежние просьбы о запуске (requests).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "app_launch", "description": "Открыть программу BlackFox по id из app_list. Обычно НЕ выполняется сразу: пользователь подтверждает запуск в приложении BlackFox (ПК или телефон). Обязательно объясните reason.",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}, "reason": {"type": "string"}},
+                     "required": ["id", "reason"]}},
 ]
+
+# Пометка MCP для клиентов: эти инструменты только читают, и спрашивать о них незачем. router_raw_read
+# сюда не входит: форму роутера выбирает агент, и поручиться за любую из них нельзя.
+READ_ONLY = {"room_list", "room_read", "task_list", "memory_search", "agent_list", "artifact_list", "artifact_read",
+             "router_status", "router_read", "router_cluster", "router_changes", "app_list"}
+for _t in TOOLS:
+    _t["annotations"] = {"readOnlyHint": _t["name"] in READ_ONLY}
 
 
 def _ok(text) -> dict:
@@ -90,6 +102,7 @@ class McpServer:
         self.engine = engine
         self.reg = registry
         self.router = None  # RouterManager, хаб подставляет при запуске
+        self.apps = None    # AppManager, тоже
 
     def handle(self, msg: dict, client: str, router_only: bool = False) -> dict | None:
         """router_only — вход облачных ИИ: видны и вызываются только инструменты router_*."""
@@ -214,7 +227,22 @@ class McpServer:
                         "content": art["content"][:40000]})
         if name.startswith("router_"):
             return self.call_router(name, a, client)
+        if name in ("app_list", "app_launch"):
+            return self.call_app(name, a, client)
         return _err(f"нет инструмента {name}")
+
+    def call_app(self, name: str, a: dict, client: str) -> dict:
+        if self.apps is None:
+            return _err("модуль программ не загружен в хабе")
+        if name == "app_list":
+            return _ok({"apps": self.apps.list(), "requests": self.apps.asked_by(client)})
+        try:
+            r = self.apps.submit(str(a.get("id", "")), by=client, reason=a.get("reason", ""))
+        except (KeyError, RuntimeError) as e:
+            return _err(str(e).strip("'"))
+        note = ("ждёт подтверждения пользователя в приложении BlackFox (экран «Приложения»)"
+                if r["status"] == "pending" else "программа запущена")
+        return _ok({"id": r["id"], "status": r["status"], "note": note})
 
     def call_router(self, name: str, a: dict, client: str) -> dict:
         r = self.router

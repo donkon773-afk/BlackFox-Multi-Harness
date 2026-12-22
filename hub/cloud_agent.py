@@ -45,7 +45,7 @@ PC_TOOLS = [
     {"name": "pc_list_dir", "level": "read",
      "description": "Содержимое папки на ПК (файлы с размером, подпапки).",
      "input_schema": {"type": "object", "properties": {
-         "path": {"type": "string", "description": "Абсолютный путь Windows, например G:\\Desktop\\Проект"}},
+         "path": {"type": "string", "description": "Абсолютный путь Windows, например C:\\Projects\\Проект"}},
          "required": ["path"], "additionalProperties": False}},
     {"name": "pc_read_file", "level": "read",
      "description": "Прочитать текстовый файл на ПК. Строки нумеруются с 1; offset и limit — окно строк (до 2000).",

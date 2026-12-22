@@ -8,13 +8,33 @@
   const R = { tab: "overview", ov: null, data: {}, es: null, busy: false, standalone: !!document.getElementById("routerStandalone") };
 
   // ------------------------------------------------------------ связь с хабом
+  // Отдельное окно получает доступ в адресе (router_app.ps1): #ticket — билет на один вход, #token — общий токен
+  // прежней версии хаба. Адрес сразу очищается, а ключ живёт только в памяти окна: на диске его прочитал бы агент.
+  let own = "";
+  async function enter() {
+    const q = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, "", location.pathname);
+    own = q.get("token") || "";
+    if (!q.get("ticket")) return;
+    const r = await fetch("/api/ticket/use", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ticket: q.get("ticket") }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(tHub(d.error));
+    own = d.token;
+  }
+
+  /** Панель подключена общим токеном: менять роутер хаб ей не даст. Старый хаб про это не сообщает. */
+  const guest = () => !!R.ov && R.ov.owner === false;
+  // Функция, а не строка: язык интерфейса можно сменить без перезагрузки.
+  const guestText = () => (R.standalone ? `${t("rt.guest")} ${t("rt.reopen")}` : `${t("rt.guest")} ${t("rt.guestPair")}`);
+
   function hub() {
     let hubs = [];
     try { hubs = JSON.parse(localStorage.getItem("bfh.hubs") || "[]"); } catch (e) { /* пусто */ }
     const id = localStorage.getItem("bfh.active");
     const h = hubs.find((x) => x.id === id) || hubs[0];
-    const qs = new URLSearchParams(location.hash.slice(1));
-    if (qs.get("token")) return { url: location.origin, token: qs.get("token") };
+    if (own) return { url: location.origin, token: own };
     if (h) return { url: String(h.url).replace(/\/+$/, ""), token: h.token };
     return { url: location.protocol.startsWith("http") ? location.origin : "", token: "" };
   }
@@ -22,6 +42,7 @@
   async function rapi(path, body) {
     const h = hub();
     if (!h.url) throw new Error(t("rt.noHub"));
+    if (R.standalone && !h.token) throw new Error(`${t("rt.accessLost")} ${t("rt.reopen")}`);
     const r = await fetch(h.url + "/api/router" + path, {
       method: body ? "POST" : "GET",
       headers: { "X-Harness-Token": h.token, "Content-Type": "application/json" },
@@ -93,7 +114,7 @@
       try {
         const ev = JSON.parse(m.data);
         if (ev.type !== "router_change") return;
-        if (ev.change.status === "pending") note(t("rt.aiProposeNote", { by: ev.change.by, title: ev.change.title }));
+        if (ev.change.status === "pending") note(t("rt.aiProposeNote", { by: ev.change.by, title: tHub(ev.change.title) }));
         loadOverview();
       } catch (e) { /* не наше */ }
     };
@@ -109,7 +130,7 @@
 
   // ------------------------------------------------------------ данные
   async function loadOverview() {
-    try { R.ov = await rapi(""); } catch (e) { note(e.message, true); return; }
+    try { R.ov = await rapi(""); } catch (e) { R.why = e.message; note(e.message, true); return; }
     const n = R.ov.pending.length;
     document.querySelectorAll(".rt-badge").forEach((b) => { b.hidden = !n; b.textContent = n; });
     updateSub();
@@ -132,6 +153,7 @@
   }
 
   async function act(action, params, confirmText) {
+    if (guest()) return note(guestText(), true);
     if (confirmText && !confirm(confirmText)) return;
     try {
       const ch = await rapi("/action", { action, params });
@@ -148,14 +170,16 @@
   function draw() {
     panel.querySelectorAll("[data-rt]").forEach((b) => b.classList.toggle("on", b.dataset.rt === R.tab));
     const body = panel.querySelector(".rt-body");
-    if (!R.ov) { body.innerHTML = `<p class="rt-muted">${esc(R.busy ? t("common.loading") : t("rt.noHubConn"))}</p>`; return; }
+    if (!R.ov) { body.innerHTML = `<p class="rt-muted">${esc(R.busy ? t("common.loading") : R.why || t("rt.noHubConn"))}</p>`; return; }
     if (!R.ov.config.has_password && R.tab !== "settings" && R.tab !== "ai") {
       body.innerHTML = `<div class="rt-card"><p>${esc(t("rt.needPassDesc"))}</p>
         <button class="rt-btn primary" data-go="settings">${esc(t("rt.openAccess"))}</button></div>`;
       body.querySelector("[data-go]").onclick = () => { R.tab = "settings"; draw(); };
       return;
     }
-    body.innerHTML = (VIEWS[R.tab] || (() => ""))() + (R.busy ? `<p class="rt-muted">${esc(t("rt.updating"))}</p>` : "");
+    const how = R.standalone ? "" : `<p class="rt-muted">${t("rt.guestHow")}</p>`;
+    body.innerHTML = (guest() ? `<div class="rt-card"><p>${esc(guestText())}</p>${how}</div>` : "")
+      + (VIEWS[R.tab] || (() => ""))() + (R.busy ? `<p class="rt-muted">${esc(t("rt.updating"))}</p>` : "");
     (BIND[R.tab] || (() => {}))(body);
   }
 
@@ -229,12 +253,12 @@
       const loc = I ? I.locale() : undefined;
       const card = (c, pending) => `
         <div class="rt-row rt-change ${esc(c.status)}">
-          <div class="grow"><b>${esc(c.title)}</b> <span class="rt-tag ${c.risk === "high" ? "warn" : ""}">${esc(c.risk === "high" ? t("rt.riskHigh") : t("rt.riskLow"))}</span>
+          <div class="grow"><b>${esc(tHub(c.title))}</b> <span class="rt-tag ${c.risk === "high" ? "warn" : ""}">${esc(c.risk === "high" ? t("rt.riskHigh") : t("rt.riskLow"))}</span>
             <div class="rt-muted">${esc(t("rt.byWho", { by: c.by }))} · ${new Date(c.created * 1000).toLocaleString(loc)}${pending ? "" : ` · ${esc(c.status)}${c.decided_by ? ` (${esc(c.decided_by)})` : ""}`}</div>
             ${c.reason ? `<div class="rt-reason">${esc(c.reason)}</div>` : ""}
             <pre class="rt-pre">${esc(JSON.stringify(c.params, null, 1))}</pre>
             ${c.error ? `<div class="rt-err">${esc(tHub(c.error))}</div>` : ""}</div>
-          ${pending ? `<div class="rt-actions"><button class="rt-btn primary" data-ok="${esc(c.id)}">${esc(t("rt.approve"))}</button><button class="rt-btn" data-no="${esc(c.id)}">${esc(t("rt.reject"))}</button></div>` : ""}
+          ${pending ? `<div class="rt-actions">${guest() ? "" : `<button class="rt-btn primary" data-ok="${esc(c.id)}">${esc(t("rt.approve"))}</button>`}<button class="rt-btn" data-no="${esc(c.id)}">${esc(t("rt.reject"))}</button></div>` : ""}
         </div>`;
       return `<div class="rt-card"><p class="rt-muted">${t("rt.aiDesc")}</p></div>
         <h4 class="rt-h">${esc(t("rt.pending", { n: R.ov.pending.length }))}</h4><div class="rt-list">${R.ov.pending.map((c) => card(c, true)).join("") || `<p class="rt-muted">${esc(t("rt.nothing"))}</p>`}</div>
@@ -301,6 +325,7 @@
       });
       const s = b.querySelector("[data-sync]");
       if (s) s.onclick = async () => {
+        if (guest()) return note(guestText(), true);
         for (const t0 of R.data.cluster.todo) {
           try { const ch = await rapi("/action", t0); if (ch.status === "failed") note(tHub(ch.error), true); } catch (e) { note(e.message, true); }
         }
@@ -370,7 +395,10 @@
     });
   }
 
-  if (R.standalone) { panel.classList.add("standalone"); open(); }
+  if (R.standalone) {
+    panel.classList.add("standalone");
+    enter().catch((e) => { R.why = `${e.message}. ${t("rt.reopen")}`; }).then(() => { if (R.why) { panel.hidden = false; draw(); } else open(); });
+  }
   else setInterval(() => { if (panel.hidden) loadOverview(); }, 60000);  // значок с числом запросов ИИ
   if (!R.standalone) loadOverview();
 })();

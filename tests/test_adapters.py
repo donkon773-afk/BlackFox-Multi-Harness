@@ -3,10 +3,12 @@
 python -m unittest discover -s tests
 """
 import json
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hub"))
 
@@ -92,6 +94,29 @@ class Parsers(unittest.TestCase):
         self.assertEqual([e["text"] for e in kinds(evs, "text")], ["ok"])  # реплика пользователя не дублируется
         self.assertEqual(kinds(evs, "thinking")[0]["text"], "думаю")
 
+    def test_bfcode(self):
+        evs = run("bfcode", [
+            '{"id":"s-1","type":"session"}',
+            '{"text":"обдумываю","type":"thinking"}',
+            '{"delta":"Прочитаю.","type":"text"}',
+            '{"id":1,"input":"a.txt","name":"read","type":"tool"}',
+            '{"id":1,"ms":0,"name":"read","ok":true,"text":"x = 1","type":"tool_result"}',
+            '{"action":"edit","path":"a.txt","type":"file_change"}',
+            '{"limit":8192,"type":"context","used":900}',
+            '{"id":2,"input":"echo hi","name":"shell","type":"tool"}',
+            '{"tool":"shell","type":"denied"}',
+            '{"type":"usage","usage":{"completion_tokens":2,"prompt_tokens":10,"tool_calls":2}}',
+            '{"text":"Отклонено","type":"final"}',
+            '{"message":"Сервер модели не отвечает","type":"error"}',
+        ])
+        self.assertEqual(kinds(evs, "session")[0]["id"], "s-1")
+        self.assertEqual(kinds(evs, "text"), [{"kind": "text", "text": "Прочитаю.", "delta": True}])
+        self.assertEqual([(e["name"], e["text"]) for e in kinds(evs, "tool")], [("read", "a.txt"), ("shell", "echo hi")])
+        self.assertEqual(kinds(evs, "denied")[0]["tools"], ["shell"])
+        self.assertEqual(kinds(evs, "usage")[0]["data"]["prompt_tokens"], 10)
+        self.assertEqual(kinds(evs, "final")[0]["text"], "Отклонено")
+        self.assertEqual(kinds(evs, "error")[0]["text"], "Сервер модели не отвечает")
+
     def test_non_json_is_log(self):
         self.assertEqual(StreamParser({"format": "jsonl"}).feed("WARNING: x")[0]["kind"], "log")
 
@@ -116,6 +141,22 @@ class Commands(unittest.TestCase):
         argv, stdin = REG.get("mistral").build_turn(prompt="x", native_id=None, options={}, cwd=".", prompt_file="P.md")
         self.assertEqual(argv[argv.index("--prompt-file") + 1], "P.md")
         self.assertIsNone(stdin)
+
+    def test_bfcode_is_found_by_variable_and_resumes(self):
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "bfcode.exe"
+            exe.write_bytes(b"")
+            exe.chmod(0o755)
+            with mock.patch.dict(os.environ, {"BFCODE_EXE": str(exe)}):
+                a = Registry().get("bfcode")
+                self.assertEqual(Path(a.binary()), exe)
+            new, stdin = a.build_turn(prompt="x", native_id=None, options={}, cwd="W", prompt_file="P.md")
+            old, _ = a.build_turn(prompt="x", native_id="s-1", options={"effort": "high"}, cwd="W", prompt_file="P.md")
+        self.assertIsNone(stdin)
+        self.assertEqual(new[1:], ["--root", "W", "--prompt-file", "P.md", "--output", "jsonl", "--no-input",
+                                   "--permission", "auto-edit"])
+        self.assertEqual(old[old.index("--resume") + 1], "s-1")
+        self.assertEqual(old[old.index("--effort") + 1], "high")
 
     def test_every_manifest_is_complete(self):
         for a in REG.all():
@@ -145,6 +186,14 @@ class Autonomy(unittest.TestCase):
         self.assertEqual(a.with_autonomy({"permission": "plan"}, "full", False)["permission"], "plan")
         self.assertEqual(a.with_autonomy({"permission": "plan"}, "full", True)["permission"], "bypass")
         self.assertEqual(a.with_autonomy({"permission": "acceptEdits"}, "off", False)["permission"], "acceptEdits")
+
+    def test_bfcode_full_is_auto_not_bypass(self):
+        a = REG.get("bfcode")
+        for level in ("auto", "full"):
+            args = a.option_args(a.with_autonomy({"permission": "ask"}, level, True))
+            self.assertEqual(args, ["--permission", "auto"])
+        self.assertEqual(a.with_autonomy({"permission": "plan"}, "full", False)["permission"], "plan")
+        self.assertNotIn("bypass", json.dumps(a.m))
 
     def test_claude_reports_denied_tools(self):
         evs = run("claude", [json.dumps({"type": "result", "is_error": False, "result": "x",

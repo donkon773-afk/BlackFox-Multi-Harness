@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** bfharness://pair?url=http://192.168.0.164:5833&token=… — хаб может прислать через adb или QR. */
+    /** bfharness://pair?url=http://192.168.0.10:5833&token=… — хаб может прислать через adb или QR. */
     private boolean readPairing(Intent intent) {
         if (intent == null || intent.getData() == null) return false;
         Uri u = intent.getData();
