@@ -22,6 +22,11 @@ The interface at phone size, filled with sample sessions.
     <td align="center" valign="top"><a href="docs/screenshots/memory.png"><img src="docs/screenshots/memory.png" width="250" alt="Shared memory"></a><br><sub>Shared memory</sub></td>
     <td align="center" valign="top"><a href="docs/screenshots/settings.png"><img src="docs/screenshots/settings.png" width="250" alt="Settings"></a><br><sub>Settings</sub></td>
   </tr>
+  <tr>
+    <td align="center" valign="top"><a href="docs/screenshots/apps.png"><img src="docs/screenshots/apps.png" width="250" alt="BlackFox apps on the PC"></a><br><sub>BlackFox apps on the PC</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/room-chain.png"><img src="docs/screenshots/room-chain.png" width="250" alt="A chain of agents in a room"></a><br><sub>A chain of agents in a room</sub></td>
+    <td align="center" valign="top"><a href="docs/screenshots/router-ai.png"><img src="docs/screenshots/router-ai.png" width="250" alt="Router changes wait for approval"></a><br><sub>Router changes wait for approval</sub></td>
+  </tr>
 </table>
 
 ## About
@@ -33,9 +38,10 @@ The interface at phone size, filled with sample sessions.
 - **Shared MCP server** in every client: rooms, tasks, shared memory, artifacts, and `agent_ask` to ask another agent.
 - **Artifact studio** for code, HTML, SVG, Mermaid, Markdown, diffs and images from all the agents.
 - **Auto-approval levels**, a notification when a turn finishes, several PCs in one app.
+- **BlackFox apps:** see which BlackFox programs run on the PC and open them from the phone. Agents can only ask, you decide.
 - **Extras:** an adapter for a Claude Platform cloud agent and a home router module where every AI change waits for your approval.
 
-Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home network or behind Tailscale.
+Version 0.7.1. ⚠ The hub speaks plain HTTP with a token. Keep it on your home network or behind Tailscale.
 
 <details>
 <summary>🇺🇦 Про проєкт (українською)</summary>
@@ -47,9 +53,10 @@ Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home 
 - **Спільний MCP-сервер** у кожному клієнті: кімнати, задачі, спільна пам'ять, артефакти та `agent_ask`, щоб запитати іншого агента.
 - **Студія артефактів** для коду, HTML, SVG, Mermaid, Markdown, диффів і зображень від усіх агентів.
 - **Рівні автодозволу**, сповіщення про завершення ходу, кілька ПК в одному застосунку.
+- **Програми BlackFox:** видно, що запущено на ПК, і можна відкрити програму з телефона. Агенти можуть лише попросити, вирішуєте ви.
 - **Додатково:** адаптер для хмарного агента Claude Platform і модуль домашнього роутера, де кожна зміна від ШІ чекає на ваше підтвердження.
 
-Версія 0.7.0. ⚠ Хаб працює через звичайний HTTP з токеном. Тримайте його в домашній мережі або за Tailscale.
+Версія 0.7.1. ⚠ Хаб працює через звичайний HTTP з токеном. Тримайте його в домашній мережі або за Tailscale.
 
 </details>
 
@@ -63,9 +70,10 @@ Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home 
 - **Общий MCP-сервер** в каждом клиенте: комнаты, задачи, общая память, артефакты и `agent_ask`, чтобы спросить другого агента.
 - **Студия артефактов** для кода, HTML, SVG, Mermaid, Markdown, диффов и изображений от всех агентов.
 - **Уровни авторазрешения**, уведомление о завершении хода, несколько ПК в одном приложении.
+- **Программы BlackFox:** видно, что запущено на ПК, и можно открыть программу с телефона. Агенты могут только попросить, решаете вы.
 - **Дополнительно:** адаптер для облачного агента Claude Platform и модуль домашнего роутера, где каждое изменение от ИИ ждёт вашего подтверждения.
 
-Версия 0.7.0. ⚠ Хаб работает по обычному HTTP с токеном. Держите его в домашней сети или за Tailscale.
+Версия 0.7.1. ⚠ Хаб работает по обычному HTTP с токеном. Держите его в домашней сети или за Tailscale.
 
 </details>
 
@@ -102,7 +110,7 @@ Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home 
 
 ## Download · Завантажити · Скачать
 
-📦 [**APK 0.7.0**](https://github.com/donkon773-afk/BlackFox-Multi-Harness/releases/latest) (Android 8+)
+📦 [**APK 0.7.1**](https://github.com/donkon773-afk/BlackFox-Multi-Harness/releases/latest) (Android 8+)
 
 - 🇬🇧 Debug-signed build. Allow installs from unknown sources, then open the APK.
 - 🇺🇦 Збірка з debug-підписом. Дозвольте встановлення з невідомих джерел і відкрийте APK.
@@ -116,7 +124,7 @@ Version 0.7.0. ⚠ The hub speaks plain HTTP with a token. Keep it on your home 
 | [BlackFox AI Workstation](https://github.com/donkon773-afk/BlackFoxAI-public) | Web platform for a cluster of local LLMs: hub, node agents, PWA |
 | [OnePC Plus](https://github.com/donkon773-afk/OnePC-Plus) | Links your Windows PCs: files, programs, shared compute, remote windows, AI agent |
 | [BlackFox Multi-Harness](https://github.com/donkon773-afk/BlackFox-Multi-Harness) | Android remote for Claude Code, Codex, Antigravity and Mistral Vibe on your PC |
-| [Antigravity Remote](https://github.com/donkon773-afk/Antigravity-Remote) | Unofficial Android client for Google Antigravity on your PC |
+| [Antigravity Remote](https://github.com/donkon773-afk/Antigravity-Remote) | Archived. Unofficial Android client for Google Antigravity on your PC |
 
 ---
 
@@ -296,3 +304,5 @@ python -m unittest discover -s tests
 ## License
 
 [MIT](LICENSE)
+
+The optional router library `tplinkrouterc6u` is installed separately and has its own license (GPL-3.0).

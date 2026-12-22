@@ -33,7 +33,7 @@ from mcp_server import McpServer  # noqa: E402
 from router import RouterManager, seal, unseal  # noqa: E402
 from store import Store  # noqa: E402
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 HUB_DIR = Path(__file__).resolve().parent
 DATA = HUB_DIR / "data"
 WEB = HUB_DIR.parent / "web"
